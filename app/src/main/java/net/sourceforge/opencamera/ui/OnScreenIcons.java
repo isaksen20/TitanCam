@@ -151,12 +151,17 @@ public class OnScreenIcons {
         view.setContentDescription( main_activity.getResources().getString(enabled ? R.string.auto_level_disable : R.string.auto_level_enable) );
     }
 
-    private void updateCycleFlashIcon() {
+    void updateCycleFlashIcon() {
         // n.b., read from preview rather than saved application preference - so the icon updates correctly when in flash
         // auto mode, but user switches to manual ISO where flash auto isn't supported
         String flash_value = main_activity.getPreview().getCurrentFlashValue();
+        ImageButton view = main_activity.findViewById(R.id.cycle_flash);
         if( flash_value != null ) {
-            ImageButton view = main_activity.findViewById(R.id.cycle_flash);
+            int modeIndex = Arrays.asList(main_activity.getResources().getStringArray(R.array.flash_values)).indexOf(flash_value);
+            if( modeIndex >= 0 ) {
+                String mode = main_activity.getResources().getStringArray(R.array.flash_entries)[modeIndex];
+                view.setContentDescription(main_activity.getString(R.string.titancam_flash_accessibility, mode));
+            }
             switch( flash_value ) {
                 case "flash_off":
                     view.setImageResource(R.drawable.flash_off);
@@ -184,8 +189,8 @@ public class OnScreenIcons {
             }
         }
         else {
-            ImageButton view = main_activity.findViewById(R.id.cycle_flash);
             view.setImageResource(R.drawable.flash_off);
+            view.setContentDescription(main_activity.getString(R.string.cycle_flash));
         }
     }
 
@@ -426,10 +431,13 @@ public class OnScreenIcons {
     boolean showCycleFlashIcon() {
         if( !main_activity.getPreview().supportsFlash() )
             return false;
-        if( main_activity.getPreview().isVideo() )
-            return false; // no point showing flash icon in video mode, as we only allow flash auto and flash torch, and we don't support torch on the on-screen cycle flash icon
+        if( main_activity.getPreview().isVideo() ) {
+            List<String> modes = main_activity.getPreview().getSupportedFlashValues();
+            if( modes == null || (!modes.contains("flash_torch") && !modes.contains("flash_frontscreen_torch")) )
+                return false;
+        }
         SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(main_activity);
-        return sharedPreferences.getBoolean(PreferenceKeys.ShowCycleFlashPreferenceKey, false);
+        return sharedPreferences.getBoolean(PreferenceKeys.ShowCycleFlashPreferenceKey, true);
     }
 
     private boolean showFaceDetectionIcon() {
@@ -655,7 +663,21 @@ public class OnScreenIcons {
         if( MyDebug.LOG )
             Log.d(TAG, "clickedCycleFlash");
 
-        main_activity.getPreview().cycleFlash(true, true);
+        List<String> supported = main_activity.getPreview().getSupportedFlashValues();
+        if( supported == null )
+            return;
+        String[] order = main_activity.getPreview().isVideo()
+                ? new String[]{"flash_off", supported.contains("flash_torch") ? "flash_torch" : "flash_frontscreen_torch"}
+                : new String[]{"flash_off", supported.contains("flash_auto") ? "flash_auto" : "flash_frontscreen_auto",
+                        supported.contains("flash_on") ? "flash_on" : "flash_frontscreen_on"};
+        int current = Arrays.asList(order).indexOf(main_activity.getPreview().getCurrentFlashValue());
+        for( int offset = 1; offset <= order.length; ++offset ) {
+            String next = order[(current + offset) % order.length];
+            if( supported.contains(next) ) {
+                main_activity.getPreview().updateFlash(next);
+                break;
+            }
+        }
         updateCycleFlashIcon();
     }
 

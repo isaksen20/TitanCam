@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <string name="app_name">Open Camera</string> <!-- shouldn't be translated -->
     <string name="action_settings">Innstillinger</string>
@@ -221,7 +221,7 @@
     <string name="preference_category_online">Diverse</string>
     <string name="preference_online_help">Netthjelp</string>
     <string name="preference_online_help_summary">Gå til Open Camera-nettsiden i nettleseren din.</string>
-    <string name="preference_about">Om Open Camera</string>
+    <string name="preference_about">Om TitanCam</string>
     <string name="preference_about_summary">App- og avlusings-informasjon</string>
     <string name="preference_reset">Tilbakestill innstillinger</string>
     <string name="preference_reset_summary">Tilbakestill alle Open Camera-innstillinger til sine standarder.</string>
@@ -548,4 +548,21 @@
     <string name="preference_audio_control_none">Ingen</string>
     <string name="preference_audio_control_noise">Høy støy</string>
 
+
+    <string name="titancam_space_shutter">Mellomrom som utløser</string>
+    <string name="titancam_space_shutter_summary">Ta et bilde eller start og stopp video med mellomromstasten.</string>
+    <string name="titancam_motion_exposure">Frys bevegelse (eksperimentell)</string>
+    <string name="titancam_motion_exposure_summary">Prøver 1/250 s med automatisk ISO på støttede Camera2-kameraer i vanlig fotomodus med blits av. Kortere lukkertid kan gi mer støy eller mørkere bilder.</string>
+    <string name="titancam_fill_photo">Fullskjermsøker for foto</string>
+    <string name="titancam_fill_video">Fullskjermsøker for video</string>
+    <string name="titancam_fill_summary">Fyller skjermen ved å beskjære søkeren. Lagrede bilder og videoer beholder hele utsnittet.</string>
+    <string name="titancam_show_whole_frame">Vis hele utsnittet</string>
+    <string name="titancam_show_fullscreen">Fyll skjermen</string>
+    <string name="titancam_zoom_drag">Zoom mellom 2× og 10×</string>
+    <string name="titancam_zoom_digital">%1$s× · Digital</string>
+    <string name="titancam_zoom_value">%1$s×</string>
+    <string name="titancam_zoom_digital_accessibility">Zoom til %1$s× digitalt. Optisk tele er utilgjengelig.</string>
+    <string name="titancam_flash_accessibility">Blits · %1$s</string>
+    <string name="titancam_settings_back">Tilbake</string>
+    <string name="whats_new_text">Nye søkerkontroller, eget fullskjermvalg for foto og video og en egen blitsknapp.</string>
 </resources>

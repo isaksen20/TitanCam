@@ -124,7 +124,7 @@ public class PopupView extends LinearLayout {
         if( MyDebug.LOG )
             Log.d(TAG, "PopupView time 2: " + (System.nanoTime() - debug_time));
 
-        if( !main_activity.getMainUI().getOnScreenIcons().showCycleFlashIcon() )
+        if( !preview.isVideo() || !main_activity.getMainUI().getOnScreenIcons().showCycleFlashIcon() )
         {
             List<String> supported_flash_values = preview.getSupportedFlashValues();
             if( preview.isVideo() && supported_flash_values != null ) {

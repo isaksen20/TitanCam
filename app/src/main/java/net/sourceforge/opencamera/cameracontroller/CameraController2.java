@@ -1,5 +1,6 @@
 package net.sourceforge.opencamera.cameracontroller;
 
+import net.sourceforge.opencamera.CameraDiagnostics;
 import net.sourceforge.opencamera.HDRProcessor;
 import net.sourceforge.opencamera.MyDebug;
 
@@ -12,6 +13,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.Executor;
@@ -56,6 +58,7 @@ import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 import android.util.Log;
@@ -314,6 +317,21 @@ public class CameraController2 extends CameraController {
     private final MediaActionSound media_action_sound = new MediaActionSound();
     private final int shutter_click_sound; // which sound to use for shutter click
     private boolean sounds_enabled = true;
+
+    private static final long MOTION_EXPOSURE_NS = 1_000_000_000L / 250;
+    private volatile boolean motionExposureEnabled;
+    private static final class MeteredFrame {
+        final CaptureResult result;
+        final long receivedAtMs = SystemClock.elapsedRealtime();
+
+        MeteredFrame(CaptureResult result) {
+            this.result = result;
+        }
+    }
+
+    private volatile MeteredFrame motionMetering;
+
+    private volatile String latestStillMetadata;
 
     private boolean has_received_frame;
     private boolean capture_result_is_ae_scanning;
@@ -6300,6 +6318,97 @@ public class CameraController2 extends CameraController {
         setRepeatingRequest();
     }
 
+    @Override
+    public void setMotionExposure(boolean enabled) {
+        if( motionExposureEnabled != enabled ) {
+            motionMetering = null;
+            motionExposureEnabled = enabled;
+        }
+    }
+
+    private boolean applyMotionExposure(CaptureRequest.Builder builder) {
+        if( !motionExposureEnabled || previewIsVideoMode || cameraIdSPhysical != null
+                || sessionType == SessionType.SESSIONTYPE_EXTENSION
+                || camera_settings.has_iso || camera_settings.ae_lock || !camera_settings.flash_value.equals("flash_off") ) {
+            return false;
+        }
+
+        MeteredFrame frame = motionMetering;
+        if( frame == null || SystemClock.elapsedRealtime() - frame.receivedAtMs > 500 ) {
+            return false;
+        }
+        CaptureResult metered = frame.result;
+        CaptureRequest meterRequest = metered.getRequest();
+        Integer aeState = metered.get(CaptureResult.CONTROL_AE_STATE);
+        // The Titan 2 Elite can keep reporting SEARCHING while supplying a usable exposure.
+        // Use the latest measurement in that case too, with flash disabled and matching compensation.
+        boolean hasMeteredExposure = aeState != null && (aeState == CaptureResult.CONTROL_AE_STATE_CONVERGED
+                || aeState == CaptureResult.CONTROL_AE_STATE_SEARCHING
+                || aeState == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED);
+        if( !hasMeteredExposure
+                || !Integer.valueOf(CaptureRequest.FLASH_MODE_OFF).equals(meterRequest.get(CaptureRequest.FLASH_MODE))
+                || !Objects.equals(builder.get(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION),
+                        meterRequest.get(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION)) ) {
+            return false;
+        }
+        Long measuredTime = metered.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+        Range<Long> exposureRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+        if( measuredTime == null || exposureRange == null ) {
+            return false;
+        }
+        long desiredTime = exposureRange.clamp(MOTION_EXPOSURE_NS);
+        if( measuredTime <= desiredTime ) {
+            return false;
+        }
+
+        if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA ) {
+            int[] priorities = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_PRIORITY_MODES);
+            if( priorities != null ) {
+                for( int priority : priorities ) {
+                    if( priority == CaptureRequest.CONTROL_AE_PRIORITY_MODE_SENSOR_EXPOSURE_TIME_PRIORITY
+                            && Integer.valueOf(CaptureRequest.CONTROL_AE_MODE_ON).equals(builder.get(CaptureRequest.CONTROL_AE_MODE)) ) {
+                        builder.set(CaptureRequest.CONTROL_AE_PRIORITY_MODE, priority);
+                        builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, desiredTime);
+                        return true;
+                    }
+                }
+            }
+        }
+
+        int[] capabilities = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+        Range<Integer> isoRange = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+        Integer measuredIso = metered.get(CaptureResult.SENSOR_SENSITIVITY);
+        if( capabilities == null || isoRange == null || measuredIso == null || measuredIso <= 0
+                || !supportsManualSensor(capabilities) ) {
+            return false;
+        }
+        // Preserve approximately the same exposure. If ISO is already near its limit, shorten less.
+        double exposure = (double) measuredTime * measuredIso;
+        long time = Math.max(desiredTime, (long) Math.ceil(exposure / isoRange.getUpper()));
+        if( time >= measuredTime ) {
+            return false;
+        }
+        int iso = isoRange.clamp((int) Math.round(exposure / time));
+        CameraDiagnostics.logDebug(context, "Motion exposure from AE state " + aeState + ": "
+                + measuredTime + " ns at ISO " + measuredIso + " to " + time + " ns at ISO " + iso);
+        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
+        builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, time);
+        builder.set(CaptureRequest.SENSOR_SENSITIVITY, iso);
+        return true;
+    }
+
+    private static boolean supportsManualSensor(int[] capabilities) {
+        for( int capability : capabilities ) {
+            if( capability == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR )
+                return true;
+        }
+        return false;
+    }
+
+    public String getLatestStillMetadata() {
+        return latestStillMetadata;
+    }
+
     private void takePictureAfterPrecapture() {
         if( MyDebug.LOG )
             Log.d(TAG, "takePictureAfterPrecapture");
@@ -6352,6 +6461,7 @@ public class CameraController2 extends CameraController {
                 stillBuilder = camera.createCaptureRequest(previewIsVideoMode ? CameraDevice.TEMPLATE_VIDEO_SNAPSHOT : camera_settings.has_iso ? CameraDevice.TEMPLATE_MANUAL : CameraDevice.TEMPLATE_STILL_CAPTURE);
                 stillBuilder.setTag(new RequestTagObject(RequestTagType.CAPTURE));
                 camera_settings.setupBuilder(stillBuilder, true);
+                boolean motionExposureApplied = applyMotionExposure(stillBuilder);
                 if( use_fake_precapture_mode && fake_precapture_torch_performed ) {
                     if( MyDebug.LOG )
                         Log.d(TAG, "setting torch for capture");
@@ -6370,7 +6480,7 @@ public class CameraController2 extends CameraController {
                     // unclear why we wouldn't want to request ZSL
                     // this is also required to enable HDR+ on Google Pixel devices when using Camera2: https://opensource.google.com/projects/pixelvisualcorecamera
                     // but don't set for extension sessions (in theory it should be ignored, but just in case)
-                    stillBuilder.set(CaptureRequest.CONTROL_ENABLE_ZSL, true);
+                    stillBuilder.set(CaptureRequest.CONTROL_ENABLE_ZSL, !motionExposureApplied);
                     if( MyDebug.LOG ) {
                         Boolean zsl = stillBuilder.get(CaptureRequest.CONTROL_ENABLE_ZSL);
                         Log.d(TAG, "CONTROL_ENABLE_ZSL: " + (zsl==null ? "null" : zsl));
@@ -7905,6 +8015,8 @@ public class CameraController2 extends CameraController {
 
         @Override
         public void onCaptureFailed(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull CaptureFailure failure) {
+            if( getRequestTagType(request) == RequestTagType.CAPTURE )
+                CameraDiagnostics.logDebug(context, "Camera2 capture failed, reason " + failure.getReason());
             if( MyDebug.LOG ) {
                 Log.e(TAG, "onCaptureFailed: " + failure);
                 Log.d(TAG, "reason: " + failure.getReason());
@@ -7983,6 +8095,27 @@ public class CameraController2 extends CameraController {
                     Log.d(TAG, "exposure time: " + request.get(CaptureRequest.SENSOR_EXPOSURE_TIME));
                     Log.d(TAG, "frame duration: " + request.get(CaptureRequest.SENSOR_FRAME_DURATION));
                 }
+            }
+            RequestTagType tag = getRequestTagType(request);
+            if( tag == RequestTagType.CAPTURE ) {
+                String physicalId = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID) : null;
+                latestStillMetadata = "Camera2 ID " + cameraIdS
+                        + ", physical ID " + (cameraIdSPhysical != null ? cameraIdSPhysical : physicalId)
+                        + ", focal length (mm) " + result.get(CaptureResult.LENS_FOCAL_LENGTH)
+                        + ", focus distance (inverse meters if calibrated) " + result.get(CaptureResult.LENS_FOCUS_DISTANCE)
+                        + ", AF state " + result.get(CaptureResult.CONTROL_AF_STATE)
+                        + ", exposure (ns) " + result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
+                        + ", ISO " + result.get(CaptureResult.SENSOR_SENSITIVITY)
+                        + ", AE mode " + result.get(CaptureResult.CONTROL_AE_MODE)
+                        + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
+                        ? ", AE priority " + result.get(CaptureResult.CONTROL_AE_PRIORITY_MODE) : "");
+                CameraDiagnostics.logDebug(context, latestStillMetadata);
+            }
+            else if( motionExposureEnabled && request.getTag() == null && !modified_from_camera_settings
+                    && Integer.valueOf(CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW).equals(request.get(CaptureRequest.CONTROL_CAPTURE_INTENT))
+                    && Integer.valueOf(CaptureRequest.CONTROL_AE_MODE_ON).equals(request.get(CaptureRequest.CONTROL_AE_MODE)) ) {
+                motionMetering = new MeteredFrame(result);
             }
             process(request, result);
             processCompleted(request, result);

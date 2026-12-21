@@ -1,6 +1,7 @@
 package net.sourceforge.opencamera;
 
 import net.sourceforge.opencamera.cameracontroller.CameraController;
+import net.sourceforge.opencamera.cameracontroller.CameraController2;
 import net.sourceforge.opencamera.cameracontroller.CameraControllerManager;
 import net.sourceforge.opencamera.cameracontroller.CameraControllerManager2;
 import net.sourceforge.opencamera.preview.Preview;
@@ -542,7 +543,7 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         if( !has_done_first_time ) {
             if( !is_test ) {
                 AlertDialog.Builder alertDialog = new AlertDialog.Builder(this);
-                alertDialog.setTitle(R.string.app_name);
+                alertDialog.setTitle(R.string.titancam_app_name);
                 alertDialog.setMessage(R.string.intro_text);
                 alertDialog.setPositiveButton(android.R.string.ok, null);
                 alertDialog.setNegativeButton(R.string.preference_online_help, new DialogInterface.OnClickListener() {
@@ -583,7 +584,7 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
                     // E.g., we have a "What's New" for 1.44 (64), but then push out a quick fix for 1.44.1 (65). We don't want to
                     // show the dialog again to people who already received 1.44 (64), but we still want to show the dialog to people
                     // upgrading from earlier versions.
-                    int whats_new_version = 97; // 1.57
+                    int whats_new_version = 3; // TitanCam 0.2.0
                     whats_new_version = Math.min(whats_new_version, version_code); // whats_new_version should always be <= version_code, but just in case!
                     if( MyDebug.LOG ) {
                         Log.d(TAG, "whats_new_version: " + whats_new_version);
@@ -795,6 +796,18 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             editor.putBoolean(PreferenceKeys.Camera2FastBurstPreferenceKey, false);
             editor.apply();
         }
+        // Titan 2 Elite firmware V02.00.09 reports "Titan 2" in MODEL and identifies the Elite in DISPLAY.
+        boolean is_titan_elite = "Unihertz".equalsIgnoreCase(Build.MANUFACTURER)
+                && (isTitanEliteName(Build.MODEL) || isTitanEliteName(Build.DISPLAY));
+        if( is_titan_elite && !is_test ) {
+            PreferenceManager.getDefaultSharedPreferences(this).edit()
+                    .putBoolean(PreferenceKeys.SpaceShutterPreferenceKey, true)
+                    .putBoolean(PreferenceKeys.ShowZoomSliderControlsPreferenceKey, false)
+                    .putBoolean(PreferenceKeys.ShowTimePreferenceKey, false)
+                    .putBoolean(PreferenceKeys.ShowBatteryPreferenceKey, false)
+                    .putBoolean(PreferenceKeys.ShowFreeMemoryPreferenceKey, false)
+                    .apply();
+        }
         if( supports_camera2 && !is_test ) {
             // n.b., when testing, we explicitly decide whether to run with Camera2 API or not
             CameraControllerManager2 manager2 = new CameraControllerManager2(this);
@@ -809,7 +822,7 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             }
 
             if( all_supports_camera2 ) {
-                boolean default_to_camera2 = false;
+                boolean default_to_camera2 = is_titan_elite;
                 boolean is_google = Build.MANUFACTURER.toLowerCase(Locale.US).contains("google");
                 boolean is_nokia = Build.MANUFACTURER.toLowerCase(Locale.US).contains("hmd global");
                 boolean is_oneplus = Build.MANUFACTURER.toLowerCase(Locale.US).contains("oneplus");
@@ -832,6 +845,10 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
                 }
             }
         }
+    }
+
+    private static boolean isTitanEliteName(String name) {
+        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "").startsWith("titan2elite");
     }
 
     /** Switches modes if required, if called from a relevant intent/tile.
@@ -1167,6 +1184,25 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         }
     }
 
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        final int unihertzFunctionScanCode = 249;
+        boolean functionKey = "Unihertz".equalsIgnoreCase(Build.MANUFACTURER)
+                && event.getScanCode() == unihertzFunctionScanCode;
+        boolean spaceShutter = event.getKeyCode() == KeyEvent.KEYCODE_SPACE
+                && PreferenceManager.getDefaultSharedPreferences(this)
+                    .getBoolean(PreferenceKeys.SpaceShutterPreferenceKey, false);
+        if( (functionKey || spaceShutter) && !camera_in_background && !screen_is_locked
+                && mainUI != null && !mainUI.popupIsOpen() && !mainUI.isExposureUIOpen() ) {
+            if( event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 ) {
+                CameraDiagnostics.logDebug(this, functionKey ? "Unihertz FUNC1 shutter" : "Spacebar shutter");
+                takePicture(false);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if( MyDebug.LOG )
             Log.d(TAG, "onKeyDown: " + keyCode);
@@ -1176,6 +1212,9 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
                 Log.d(TAG, "camera is in background");
         }
         else {
+            if( (keyCode == KeyEvent.KEYCODE_CAMERA || keyCode == KeyEvent.KEYCODE_FOCUS)
+                    && event.getRepeatCount() == 0 )
+                CameraDiagnostics.logDebug(this, KeyEvent.keyCodeToString(keyCode));
             boolean handled = mainUI.onKeyDown(keyCode, event);
             if( handled )
                 return true;
@@ -2387,6 +2426,7 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         this.preview.switchVideo(false, true);
         switchVideoButton.setEnabled(true);
 
+        initImmersiveMode();
         mainUI.setTakePhotoIcon();
         mainUI.setPopupIcon(); // needed as turning to video mode or back can turn flash mode off or back on
 
@@ -2663,8 +2703,11 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         bundle.putBoolean("camera_open", this.preview.getCameraController() != null);
         bundle.putString("camera_api", this.preview.getCameraAPI());
         bundle.putBoolean("using_android_l", this.preview.usingCamera2API());
-        if( this.preview.getCameraController() != null ) {
-            bundle.putInt("camera_orientation", this.preview.getCameraController().getCameraOrientation());
+        CameraController controller = preview.getCameraController();
+        if( controller != null ) {
+            bundle.putInt("camera_orientation", controller.getCameraOrientation());
+            if( controller instanceof CameraController2 )
+                bundle.putString("titancam_latest_still", ((CameraController2) controller).getLatestStillMetadata());
         }
         bundle.putString("photo_mode_string", getPhotoModeString(applicationInterface.getPhotoMode(), true));
         bundle.putBoolean("supports_auto_stabilise", this.supports_auto_stabilise);
@@ -2918,6 +2961,8 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         // we want to pass the caller preference fragment's bundle to the new sub-screen (this will be a
         // copy of the bundle originally created in openSettings()
         final Bundle args = new Bundle(caller.getArguments());
+        if( pref.getTitle() != null )
+            args.putCharSequence("settings_title", pref.getTitle().toString().replaceFirst("…$", ""));
 
         final Fragment fragment = Fragment.instantiate(this, pref.getFragment(), args);
         fragment.setTargetFragment(caller, 0);
@@ -3707,6 +3752,18 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         }
     }
 
+    public void toggleViewfinderFraming() {
+        if( preview == null || camera_in_background || screen_is_locked )
+            return;
+        PreferenceManager.getDefaultSharedPreferences(this).edit()
+                .putBoolean(PreferenceKeys.getFillPreviewPreferenceKey(preview.isVideo()), !preview.fillsViewfinder())
+                .apply();
+        preview.refreshViewfinderFraming();
+        initImmersiveMode();
+        mainUI.updateViewfinderControls();
+        mainUI.closePopup();
+    }
+
     public boolean usingKitKatImmersiveMode() {
         // whether we are using a Kit Kat style immersive mode (either hiding navigation bar, GUI, or everything)
         SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
@@ -3758,7 +3815,8 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
     }
 
     public void initImmersiveMode() {
-        if( !usingKitKatImmersiveMode() ) {
+        if( !usingKitKatImmersiveMode() || (preview != null && preview.fillsViewfinder()) ) {
+            cancelImmersiveTimer();
             setImmersiveMode(true);
         }
         else {
@@ -3773,7 +3831,9 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         // n.b., preview.setImmersiveMode() is called from onSystemUiVisibilityChange()
 
         // don't allow the kitkat-style immersive mode for panorama mode (problem that in "full" immersive mode, the gyro spot can't be seen - we could fix this, but simplest to just disallow)
-        boolean enable_immersive = on && usingKitKatImmersiveMode() && applicationInterface.getPhotoMode() != MyApplicationInterface.PhotoMode.Panorama;
+        boolean fullFrame = preview != null && preview.fillsViewfinder() && !camera_in_background;
+        boolean enable_immersive = on && (usingKitKatImmersiveMode() || fullFrame)
+                && applicationInterface.getPhotoMode() != MyApplicationInterface.PhotoMode.Panorama;
         if( MyDebug.LOG )
             Log.d(TAG, "enable_immersive?: " + enable_immersive);
 
@@ -3782,6 +3842,8 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             WindowInsetsControllerCompat windowInsetsController = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
             int type = WindowInsetsCompat.Type.navigationBars(); // only show/hide navigation bars, as we run with system bars always hidden
             if( enable_immersive ) {
+                windowInsetsController.setSystemBarsBehavior(
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                 windowInsetsController.hide(type);
             }
             else {
@@ -3925,8 +3987,8 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
 
         setBrightnessForCamera(false);
 
-        initImmersiveMode();
         camera_in_background = false;
+        initImmersiveMode();
 
         magneticSensor.clearDialog(); // if the magnetic accuracy was opened, it must have been closed now
         if( !app_is_paused ) {
@@ -4414,7 +4476,7 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             int n_images_to_save = applicationInterface.getImageSaver().getNRealImagesToSave();
             Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_notify_take_photo)
-                    .setContentTitle(getString(R.string.app_name))
+                    .setContentTitle(getString(R.string.titancam_app_name))
                     .setContentText(getString(R.string.image_saving_notification) + " " + n_images_to_save + " " + getString(R.string.remaining))
                     //.setStyle(new Notification.BigTextStyle()
                     //        .bigText("Much longer text that cannot fit one line..."))
@@ -4893,6 +4955,8 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
      *                       on the current mode.
      */
     public void takePicture(boolean photo_snapshot) {
+        CameraDiagnostics.logDebug(this, "Shutter requested, video mode " + preview.isVideo()
+                + ", photo during video " + photo_snapshot);
         if( MyDebug.LOG )
             Log.d(TAG, "takePicture");
 
@@ -5152,7 +5216,7 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             if( preview.supportsZoom() ) {
                 setZoomSeekbar();
 
-                if( sharedPreferences.getBoolean(PreferenceKeys.ShowZoomSliderControlsPreferenceKey, true) ) {
+                if( sharedPreferences.getBoolean(PreferenceKeys.ShowZoomSliderControlsPreferenceKey, false) ) {
                     if( !mainUI.inImmersiveMode() ) {
                         zoomSeekBar.setVisibility(View.VISIBLE);
                     }
@@ -5455,8 +5519,10 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         if( MyDebug.LOG )
             Log.d(TAG, "cameraSetup: time after setting popup icon: " + (System.currentTimeMillis() - debug_time));
 
+        initImmersiveMode();
         mainUI.setTakePhotoIcon();
         mainUI.setSwitchCameraContentDescription();
+        mainUI.updateViewfinderControls();
         if( MyDebug.LOG )
             Log.d(TAG, "cameraSetup: time after setting take photo icon: " + (System.currentTimeMillis() - debug_time));
 

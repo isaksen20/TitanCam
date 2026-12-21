@@ -3,8 +3,14 @@
     <color name="seekbar_background">#40000000</color>
     <color name="icons_background">#20000000</color> <!-- when used as background color for imagebutton, the rgb color seems to be ignored for Android 6 onwards, but still relevant for older versions -->
     <color name="icons_background_tint">#ff000000</color>
-    <color name="shutter_icon">#2F9CF2</color>
-    <color name="shutter_icon_pressed">#40C4FF</color>
-    <color name="shutter_icon_video_recording">#F44336</color>
+    <color name="shutter_icon">#F2F3F0</color>
+    <color name="shutter_icon_pressed">#F8C48B</color>
+    <color name="shutter_icon_video_recording">#FF695C</color>
     <color name="scrollview">#999999</color>
+    <color name="titancam_accent">#F8C48B</color>
+    <color name="titancam_surface">#151A20</color>
+    <color name="titancam_control">#DA171D23</color>
+    <color name="titancam_rule">#65717E</color>
+    <color name="titancam_settings_title">#F2F3F0</color>
+    <color name="titancam_settings_header">#242C34</color>
 </resources>

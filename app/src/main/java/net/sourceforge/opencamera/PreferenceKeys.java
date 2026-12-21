@@ -67,6 +67,9 @@ public class PreferenceKeys {
         return "video_quality_" + getCameraIDKey(cameraId, cameraIdSPhysical) + (high_speed ? "_highspeed" : "");
     }
 
+    public static final String SpaceShutterPreferenceKey = "preference_titancam_space_shutter";
+    public static final String MotionExposurePreferenceKey = "preference_titancam_motion_exposure";
+
     public static final String OptimiseFocusPreferenceKey = "preference_photo_optimise_focus";
 
     public static final String ImageFormatPreferenceKey = "preference_image_format";
@@ -364,6 +367,10 @@ public class PreferenceKeys {
     public static final String RecordAudioChannelsPreferenceKey = "preference_record_audio_channels";
 
     public static final String RecordAudioSourcePreferenceKey = "preference_record_audio_src";
+
+    public static String getFillPreviewPreferenceKey(boolean video) {
+        return video ? "preference_titancam_fill_video" : "preference_titancam_fill_photo";
+    }
 
     public static final String PreviewSizePreferenceKey = "preference_preview_size";
 

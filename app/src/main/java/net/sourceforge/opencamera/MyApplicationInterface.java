@@ -1119,8 +1119,24 @@ public class MyApplicationInterface extends BasicApplicationInterface {
     }
 
     @Override
+    public boolean getMotionExposurePref() {
+        return getPhotoMode() == PhotoMode.Standard
+                && sharedPreferences.getBoolean(PreferenceKeys.MotionExposurePreferenceKey, false);
+    }
+
+    @Override
+    public void onViewfinderZoomChanged() {
+        main_activity.runOnUiThread(() -> main_activity.getMainUI().updateZoomControls());
+    }
+
+    @Override
+    public boolean getFillPreviewPref(boolean video) {
+        return sharedPreferences.getBoolean(PreferenceKeys.getFillPreviewPreferenceKey(video), true);
+    }
+
+    @Override
     public String getPreviewSizePref() {
-        return sharedPreferences.getString(PreferenceKeys.PreviewSizePreferenceKey, "preference_preview_size_wysiwyg");
+        return "preference_preview_size_wysiwyg";
     }
 
     @Override
@@ -2424,6 +2440,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
 
     @Override
     public void startedVideo() {
+        CameraDiagnostics.logDebug(main_activity, "Video recording started");
         if( MyDebug.LOG )
             Log.d(TAG, "startedVideo()");
         if( Build.VERSION.SDK_INT >= Build.VERSION_CODES.N ) {
@@ -2470,6 +2487,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
 
     @Override
     public void stoppedVideo(final VideoMethod video_method, final Uri uri, final String filename) {
+        CameraDiagnostics.logDebug(main_activity, "Video recording stopped, output available " + (uri != null || filename != null));
         if( MyDebug.LOG ) {
             Log.d(TAG, "stoppedVideo");
             Log.d(TAG, "video_method " + video_method);

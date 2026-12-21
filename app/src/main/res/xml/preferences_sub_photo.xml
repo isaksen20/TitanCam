@@ -19,6 +19,13 @@
         android:defaultValue="preference_photo_optimise_focus_latency"
         />
 
+    <SwitchPreference
+        android:key="preference_titancam_motion_exposure"
+        android:title="@string/titancam_motion_exposure"
+        android:summary="@string/titancam_motion_exposure_summary"
+        android:defaultValue="false"
+        />
+
     <ListPreference
         android:key="preference_save_preshots"
         android:title="@string/preference_save_preshots"

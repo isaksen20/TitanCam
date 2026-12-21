@@ -41,6 +41,9 @@ import android.text.method.LinkMovementMethod;
 import android.util.Log;
 import android.view.Display;
 import android.view.LayoutInflater;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.Toolbar;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowMetrics;
@@ -393,7 +396,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
                         catch(NameNotFoundException e) {
                             MyDebug.logStackTrace(TAG, "NameNotFoundException exception trying to get version number", e);
                         }
-                        about_string.append("Open Camera v");
+                        about_string.append(getString(R.string.titancam_app_name)).append(" v");
                         about_string.append(version);
                         about_string.append("\nCode: ");
                         about_string.append(version_code);
@@ -405,6 +408,13 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
                         about_string.append(Build.MANUFACTURER);
                         about_string.append("\nDevice model: ");
                         about_string.append(Build.MODEL);
+                        about_string.append("\nAndroid release: ").append(Build.VERSION.RELEASE);
+                        about_string.append("\nFirmware build: ").append(Build.DISPLAY);
+                        about_string.append("\nPublic Camera2 inventory:");
+                        CameraDiagnostics.appendInventory(getActivity(), about_string);
+                        String latestStill = bundle.getString("titancam_latest_still");
+                        if( latestStill != null )
+                            about_string.append("\nMost recent Camera2 still: ").append(latestStill);
                         if( Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R ) {
                             // use non-deprecated equivalent of Display.getSize()
                             WindowMetrics window_metrics = MyPreferenceFragment.this.getActivity().getWindowManager().getCurrentWindowMetrics();
@@ -677,7 +687,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
 
                         about_string.append("\nUsing SAF?: ");
                         about_string.append(sharedPreferences.getBoolean(PreferenceKeys.UsingSAFPreferenceKey, false));
-                        String save_location = sharedPreferences.getString(PreferenceKeys.SaveLocationPreferenceKey, "OpenCamera");
+                        String save_location = sharedPreferences.getString(PreferenceKeys.SaveLocationPreferenceKey, "TitanCam");
                         about_string.append("\nSave Location: ");
                         about_string.append(save_location);
                         String save_location_saf = sharedPreferences.getString(PreferenceKeys.SaveLocationSAFPreferenceKey, "");
@@ -713,7 +723,7 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
                                 if( MyDebug.LOG )
                                     Log.d(TAG, "user clicked copy to clipboard");
                                 ClipboardManager clipboard = (ClipboardManager) getActivity().getSystemService(Activity.CLIPBOARD_SERVICE);
-                                ClipData clip = ClipData.newPlainText("OpenCamera About", about_string);
+                                ClipData clip = ClipData.newPlainText("TitanCam About", about_string);
                                 clipboard.setPrimaryClip(clip);
                             }
                         });
@@ -757,6 +767,29 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
         public void handleOnBackPressed() {
             getFragmentManager().popBackStack();
         }
+    }
+
+    @Override
+    public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+        return withSettingsHeader((MainActivity) getActivity(),
+                super.onCreateView(inflater, container, savedInstanceState), getString(R.string.action_settings));
+    }
+
+    static View withSettingsHeader(MainActivity activity, View preferences, CharSequence title) {
+        LinearLayout screen = new LinearLayout(activity);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundResource(R.color.titancam_surface);
+        Toolbar toolbar = new Toolbar(activity);
+        toolbar.setTitle(title);
+        toolbar.setTitleTextColor(activity.getColor(R.color.titancam_settings_title));
+        toolbar.setBackgroundResource(R.color.titancam_settings_header);
+        toolbar.setNavigationIcon(R.drawable.titancam_back);
+        toolbar.setNavigationContentDescription(R.string.titancam_settings_back);
+        toolbar.setNavigationOnClickListener(view -> activity.getOnBackPressedDispatcher().onBackPressed());
+        screen.addView(toolbar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                activity.getResources().getDimensionPixelSize(R.dimen.titancam_settings_header_height)));
+        screen.addView(preferences, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        return screen;
     }
 
     @Override

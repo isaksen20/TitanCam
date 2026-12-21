@@ -7,7 +7,9 @@ import android.preference.Preference;
 import android.preference.PreferenceFragment;
 import android.preference.PreferenceManager;
 import android.util.Log;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 
 import java.util.HashSet;
 
@@ -32,6 +34,13 @@ public class PreferenceSubScreen extends PreferenceFragment implements SharedPre
 
         if( MyDebug.LOG )
             Log.d(TAG, "onCreate done");
+    }
+
+    @Override
+    public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+        CharSequence title = getArguments().getCharSequence("settings_title", getString(R.string.action_settings));
+        return MyPreferenceFragment.withSettingsHeader((MainActivity) getActivity(),
+                super.onCreateView(inflater, container, savedInstanceState), title);
     }
 
     @Override

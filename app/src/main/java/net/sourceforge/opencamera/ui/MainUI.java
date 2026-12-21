@@ -108,12 +108,15 @@ public class MainUI {
     public volatile int test_navigation_gap_landscape;
     public volatile int test_navigation_gap_reversed_landscape;
 
+    private final ViewfinderControls viewfinderControls;
+
     public MainUI(MainActivity main_activity) {
         if( MyDebug.LOG )
             Log.d(TAG, "MainUI");
         this.main_activity = main_activity;
 
         this.onScreenIcons = new OnScreenIcons(main_activity);
+        this.viewfinderControls = new ViewfinderControls(main_activity);
 
         this.setSeekbarColors();
     }
@@ -867,6 +870,8 @@ public class MainUI {
 
         if( !popup_container_only ) {
             setTakePhotoIcon();
+            viewfinderControls.layout(system_orientation_portrait, navigation_gap);
+            updateViewfinderControls();
             // no need to call setSwitchCameraContentDescription()
         }
 
@@ -875,8 +880,19 @@ public class MainUI {
         }
     }
 
+    public void updateZoomControls() {
+        viewfinderControls.updateZoom();
+    }
+
+    public void updateViewfinderControls() {
+        boolean panorama = main_activity.getApplicationInterface().getGyroSensor().isRecording();
+        boolean show = !inImmersiveMode() && !panorama && show_gui_photo;
+        viewfinderControls.setVisible(show, show && show_gui_video);
+    }
+
     void addIconsPanel(List<View> buttons_permanent) {
         buttons_permanent.add(main_activity.findViewById(R.id.settings));
+        buttons_permanent.add(main_activity.findViewById(R.id.titancam_framing));
         buttons_permanent.add(main_activity.findViewById(R.id.popup));
         buttons_permanent.add(main_activity.findViewById(R.id.exposure));
         onScreenIcons.addOnScreenIcons(buttons_permanent);
@@ -1140,7 +1156,7 @@ public class MainUI {
 
             view = main_activity.findViewById(R.id.switch_video);
             view.setContentDescription( main_activity.getResources().getString(switch_video_content_description) );
-            resource = main_activity.getPreview().isVideo() ? R.drawable.take_photo : R.drawable.take_video;
+            resource = main_activity.getPreview().isVideo() ? R.drawable.titancam_mode_photo : R.drawable.titancam_mode_video;
             view.setImageResource(resource);
             view.setTag(resource); // for testing
         }
@@ -1306,7 +1322,7 @@ public class MainUI {
                 if( MyDebug.LOG ) {
                     Log.d(TAG, "has_zoom: " + main_activity.getPreview().supportsZoom());
                 }
-                if( main_activity.getPreview().supportsZoom() && sharedPreferences.getBoolean(PreferenceKeys.ShowZoomSliderControlsPreferenceKey, true) ) {
+                if( main_activity.getPreview().supportsZoom() && sharedPreferences.getBoolean(PreferenceKeys.ShowZoomSliderControlsPreferenceKey, false) ) {
                     zoomSeekBar.setVisibility(visibility);
                 }
                 if( main_activity.showManualFocusSeekbar(false) )
@@ -1332,6 +1348,7 @@ public class MainUI {
                         cancelPanoramaButton.setVisibility(visibility);
                     }
                 }
+                updateViewfinderControls();
                 if( !immersive_mode ) {
                     // make sure the GUI is set up as expected
                     showGUI();
@@ -1402,6 +1419,7 @@ public class MainUI {
                         Log.d(TAG, "Remote control DISconnected");
                     remoteConnectedIcon.setVisibility(View.GONE);
                 }
+                updateViewfinderControls();
                 popupButton.setVisibility(main_activity.getPreview().supportsFlash() ? visibility_video : visibility); // still allow popup in order to change flash mode when recording video
 
                 //if( show_gui_photo && show_gui_video ) {
@@ -2230,6 +2248,7 @@ public class MainUI {
             Log.d(TAG, "setPopupIcon");
         ImageButton popup = main_activity.findViewById(R.id.popup);
         String flash_value = main_activity.getPreview().getCurrentFlashValue();
+        onScreenIcons.updateCycleFlashIcon();
         if( MyDebug.LOG )
             Log.d(TAG, "flash_value: " + flash_value);
         if( main_activity.getMainUI().getOnScreenIcons().showCycleFlashIcon() ) {
@@ -2773,10 +2792,9 @@ public class MainUI {
             }
             case KeyEvent.KEYCODE_CAMERA:
             {
-                if( event.getRepeatCount() == 0 ) {
+                if( event.getRepeatCount() == 0 )
                     main_activity.takePicture(false);
-                    return true;
-                }
+                return true;
             }
             case KeyEvent.KEYCODE_FOCUS:
             {

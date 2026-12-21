@@ -78,7 +78,7 @@ import androidx.core.content.ContextCompat;
 import android.util.Log;
 import android.util.Pair;
 import android.view.GestureDetector;
-//import android.view.Gravity;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.OrientationEventListener;
@@ -444,6 +444,31 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
     public volatile boolean test_runtime_on_video_stop; // force throwing a RuntimeException when stopping video (this usually happens naturally when stopping video too soon)
     public volatile boolean test_burst_resolution;
 
+    private final ViewGroup previewContainer;
+
+    public boolean fillsViewfinder() {
+        return applicationInterface.getFillPreviewPref(is_video);
+    }
+
+    public void refreshViewfinderFraming() {
+        ViewGroup.LayoutParams params = previewContainer.getLayoutParams();
+        int size = fillsViewfinder() ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        if( params.width != size || params.height != size ) {
+            params.width = size;
+            params.height = size;
+            previewContainer.setLayoutParams(params);
+        }
+        cameraSurface.getView().requestLayout();
+        if( canvasView != null )
+            canvasView.requestLayout();
+    }
+
+    // The capture and preview streams retain their aspect ratio. Only the rendered preview is cropped.
+    private double orientedPreviewRatio(int rotationDegrees) {
+        return (camera_controller.getCameraOrientation() - rotationDegrees + 360) % 180 == 0
+                ? aspect_ratio : 1.0 / aspect_ratio;
+    }
+
     public Preview(ApplicationInterface applicationInterface, ViewGroup parent) {
         if( MyDebug.LOG ) {
             Log.d(TAG, "new Preview");
@@ -494,7 +519,10 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
         gestureDetector.setOnDoubleTapListener(new DoubleTapListener());
         scaleGestureDetector = new ScaleGestureDetector(getContext(), new ScaleListener());
 
-        parent.addView(cameraSurface.getView());
+        this.previewContainer = parent;
+        FrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
+        parent.addView(cameraSurface.getView(), surfaceParams);
         if( canvasView != null ) {
             parent.addView(canvasView);
         }
@@ -558,8 +586,15 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
         }
         // Camera driver coordinates range from (-1000, -1000) to (1000, 1000).
         // UI coordinates range from (0, 0) to (width, height).
-        camera_to_preview_matrix.postScale(cameraSurface.getView().getWidth() / 2000f, cameraSurface.getView().getHeight() / 2000f);
-        camera_to_preview_matrix.postTranslate(cameraSurface.getView().getWidth() / 2f, cameraSurface.getView().getHeight() / 2f);
+        float width = cameraSurface.getView().getWidth();
+        float height = cameraSurface.getView().getHeight();
+        // Use the same crop as TextureView, including for focus regions and face rectangles.
+        double ratio = using_android_l && fillsViewfinder() && has_aspect_ratio
+                ? orientedPreviewRatio(getDisplayRotationDegrees(false)) : width / Math.max(height, 1f);
+        camera_to_preview_matrix.postScale(
+                (float) Math.max(width, height * ratio) / 2000f,
+                (float) Math.max(height, width / Math.max(ratio, 1.0e-6)) / 2000f);
+        camera_to_preview_matrix.postTranslate(width / 2f, height / 2f);
     }
 
     private void calculatePreviewToCameraMatrix() {
@@ -966,6 +1001,12 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
             Log.d(TAG, "previewHeight: " + previewHeight);
         }
 
+        if( fillsViewfinder() && using_android_l ) {
+            spec[0] = MeasureSpec.makeMeasureSpec(previewWidth, MeasureSpec.EXACTLY);
+            spec[1] = MeasureSpec.makeMeasureSpec(previewHeight, MeasureSpec.EXACTLY);
+            return;
+        }
+
         // Get the padding of the border background.
         int hPadding = cameraSurface.getView().getPaddingLeft() + cameraSurface.getView().getPaddingRight();
         int vPadding = cameraSurface.getView().getPaddingTop() + cameraSurface.getView().getPaddingBottom();
@@ -1010,7 +1051,12 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
                 Log.d(TAG, "aspect_ratio rotated to: " + aspect_ratio);
         }
 
-        if( previewWidth > previewHeight * aspect_ratio ) {
+        if( fillsViewfinder() ) {
+            // Legacy SurfaceView draws into an aspect-correct surface clipped by the preview container.
+            previewWidth = Math.max(previewWidth, (int) Math.ceil(previewHeight * aspect_ratio));
+            previewHeight = Math.max(previewHeight, (int) Math.ceil(previewWidth / aspect_ratio));
+        }
+        else if( previewWidth > previewHeight * aspect_ratio ) {
             previewWidth = (int) ((double) previewHeight * aspect_ratio);
         }
         else {
@@ -1150,7 +1196,8 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
     private void configureTransform() {
         if( MyDebug.LOG )
             Log.d(TAG, "configureTransform");
-        if( camera_controller == null || !this.set_preview_size || !this.set_textureview_size ) {
+        if( camera_controller == null || !this.set_preview_size || !this.set_textureview_size
+                || textureview_w == 0 || textureview_h == 0 ) {
             if( MyDebug.LOG )
                 Log.d(TAG, "nothing to do");
             return;
@@ -1179,8 +1226,15 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
             matrix.postScale(scale, scale, centerX, centerY);
             matrix.postRotate(90 * (rotation - 2), centerX, centerY);
         }
-        else if( rotation == Surface.ROTATION_180 ) {
-            matrix.postRotate(180, centerX, centerY);
+        else {
+            if( rotation == Surface.ROTATION_180 )
+                matrix.postRotate(180, centerX, centerY);
+            if( fillsViewfinder() ) {
+                double ratio = orientedPreviewRatio(rotation == Surface.ROTATION_180 ? 180 : 0);
+                double windowRatio = (double) textureview_w / textureview_h;
+                matrix.postScale((float) Math.max(1.0, ratio / windowRatio),
+                        (float) Math.max(1.0, windowRatio / ratio), centerX, centerY);
+            }
         }
         cameraSurface.setTransform(matrix);
     }
@@ -2405,6 +2459,7 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
     public void setupBurstMode() {
         if( MyDebug.LOG )
             Log.d(TAG, "setupBurstMode()");
+        camera_controller.setMotionExposure(applicationInterface.getMotionExposurePref());
         if( this.supports_expo_bracketing && applicationInterface.isExpoBracketingPref() ) {
             camera_controller.setBurstType(CameraController.BurstType.BURSTTYPE_EXPO);
             camera_controller.setExpoBracketingNImages( applicationInterface.getExpoBracketingNImagesPref() );
@@ -3478,6 +3533,7 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
             this.preview_w = best_size.width;
             this.preview_h = best_size.height;
             this.setAspectRatio( ((double)best_size.width) / (double)best_size.height );
+            refreshViewfinderFraming();
         }
     }
 
@@ -3976,7 +4032,7 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
         String preview_size = applicationInterface.getPreviewSizePref();
         // should always use wysiwig for video mode, otherwise we get incorrect aspect ratio shown when recording video (at least on Galaxy Nexus, e.g., at 640x480)
         // also not using wysiwyg mode with video caused corruption on Samsung cameras (tested with Samsung S3, Android 4.3, front camera, infinity focus)
-        if( preview_size.equals("preference_preview_size_wysiwyg") || this.is_video ) {
+        if( fillsViewfinder() || preview_size.equals("preference_preview_size_wysiwyg") || this.is_video ) {
             if( this.is_video ) {
                 if( MyDebug.LOG )
                     Log.d(TAG, "set preview aspect ratio from video size (wysiwyg)");
@@ -4540,6 +4596,7 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
                             if( MyDebug.LOG )
                                 Log.d(TAG, "ZoomTo runnable, this_zoom_value: " + this_zoom_value);
                             camera_controller.setZoom(this_zoom_value, -1.0f);
+                            applicationInterface.onViewfinderZoomChanged();
                             if( time < duration ) {
                                 zoom_transition_handler.postDelayed(this, delay);
                             }
@@ -4551,6 +4608,7 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
                     // if pinch zooming, pass through the "smooth" zoom factor so for Camera2 API we get perfectly smooth zoom, rather than it
                     // being snapped to the discrete zoom values
                     camera_controller.setZoom(new_zoom_factor, (allow_smooth_zoom && has_smooth_zoom) ? smooth_zoom : -1.0f);
+                    applicationInterface.onViewfinderZoomChanged();
                 }
                 applicationInterface.setZoomPref(new_zoom_factor);
                 clearFocusAreas();
@@ -5248,7 +5306,7 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
                 Log.d(TAG, "currently taking a photo");
             return;
         }
-        updateFlash(flash_value, true);
+        updateFlash(flash_value, !is_video);
     }
 
     private boolean updateFlash(String flash_value, boolean save) {
@@ -9346,6 +9404,21 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
         }
         // FindBugs warns about returning the array directly, but in fact we need to return direct access rather than copying, so that the on-screen display of faces rectangles updates
         return this.faces_detected;
+    }
+
+    public int getZoomIndexForRatio(float ratio) {
+        if( zoom_ratios == null )
+            return 0;
+        int index = 0;
+        float closest = Float.MAX_VALUE;
+        for( int i = 0; i <= max_zoom_factor; ++i ) {
+            float distance = Math.abs(getZoomRatio(i) - ratio);
+            if( distance < closest ) {
+                closest = distance;
+                index = i;
+            }
+        }
+        return index;
     }
 
     /** Returns the current zoom factor of the camera. Always returns 1.0f if zoom isn't supported.

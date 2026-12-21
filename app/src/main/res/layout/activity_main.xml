@@ -7,6 +7,7 @@
 
     <FrameLayout
         android:id="@+id/preview"
+        android:clipChildren="true"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_centerInParent="true"
@@ -14,9 +15,9 @@
     
     <ImageButton
         android:id="@+id/take_photo"
-        android:layout_width="100dp"
-        android:layout_height="100dp"
-        android:padding="10dp"
+        android:layout_width="84dp"
+        android:layout_height="84dp"
+        android:padding="7dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/take_photo"
         app:srcCompat="@drawable/take_photo_selector"
@@ -35,9 +36,7 @@
         app:srcCompat="@drawable/switch_camera"
         android:stateListAnimator="@animator/button_animation"
         android:onClick="clickedSwitchCamera"
-        android:background="@drawable/circle_background"
-        android:backgroundTint="@color/icons_background_tint"
-        android:backgroundTintMode="src_in"
+        android:background="@drawable/titancam_control"
         />
 
     <ImageButton
@@ -94,11 +93,10 @@
         android:padding="10dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/switch_to_video"
-        app:srcCompat="@drawable/take_video"
+        app:srcCompat="@drawable/titancam_mode_video"
         android:stateListAnimator="@animator/button_animation"
-        android:alpha="0.61"
         android:onClick="clickedSwitchVideo"
-        android:background="@null"
+        android:background="@drawable/titancam_control"
         />
 
     <!-- need large padding than pause_video, to reflect that pause_video icon has padding built into the png image -->
@@ -187,9 +185,7 @@
         android:scaleType="fitCenter"
         android:contentDescription="@string/action_settings"
         app:srcCompat="@drawable/settings"
-        android:background="@color/icons_background"
-        android:backgroundTint="@color/icons_background_tint"
-        android:backgroundTintMode="src_in"
+        android:background="@drawable/titancam_control"
         android:onClick="clickedSettings"
         />
 
@@ -201,9 +197,7 @@
         android:scaleType="fitCenter"
         android:contentDescription="@string/action_popup"
         app:srcCompat="@drawable/popup"
-        android:background="@color/icons_background"
-        android:backgroundTint="@color/icons_background_tint"
-        android:backgroundTintMode="src_in"
+        android:background="@drawable/titancam_control"
         android:onClick="clickedPopupSettings"
         />
     
@@ -215,9 +209,7 @@
         android:scaleType="fitCenter"
         android:contentDescription="@string/exposure"
         app:srcCompat="@drawable/ic_exposure_white_48dp"
-        android:background="@color/icons_background"
-        android:backgroundTint="@color/icons_background_tint"
-        android:backgroundTintMode="src_in"
+        android:background="@drawable/titancam_control"
         android:onClick="clickedExposure"
         android:visibility="gone"
         />
@@ -230,9 +222,7 @@
         android:scaleType="fitCenter"
         android:contentDescription="@string/exposure_lock"
         app:srcCompat="@drawable/exposure_unlocked"
-        android:background="@color/icons_background"
-        android:backgroundTint="@color/icons_background_tint"
-        android:backgroundTintMode="src_in"
+        android:background="@drawable/titancam_control"
         android:onClick="clickedExposureLock"
         android:visibility="gone"
         />
@@ -379,11 +369,20 @@
         android:scaleType="fitCenter"
         android:contentDescription="@string/cycle_flash"
         app:srcCompat="@drawable/flash_off"
-        android:background="@color/icons_background"
-        android:backgroundTint="@color/icons_background_tint"
-        android:backgroundTintMode="src_in"
+        android:background="@drawable/titancam_control"
         android:onClick="clickedCycleFlash"
         android:visibility="gone"
+        />
+
+    <ImageButton
+        android:id="@+id/titancam_framing"
+        android:layout_width="@dimen/onscreen_button_size"
+        android:layout_height="@dimen/onscreen_button_size"
+        android:background="@drawable/titancam_control"
+        android:contentDescription="@string/titancam_show_whole_frame"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        app:srcCompat="@drawable/titancam_fit"
         />
 
     <ImageButton
@@ -620,6 +619,60 @@
 
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/titancam_zoom_panel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/titancam_zoom_readout"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:background="@drawable/titancam_panel"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="9dp"
+            android:paddingVertical="5dp"
+            android:textColor="@color/titancam_accent"
+            android:textSize="12sp"
+            android:visibility="invisible" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:background="@drawable/titancam_panel"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+            <Button
+                android:id="@+id/titancam_zoom_one"
+                style="@style/TitanCamZoomButton"
+                android:text="@string/titancam_zoom_one" />
+            <Button
+                android:id="@+id/titancam_zoom_two"
+                style="@style/TitanCamZoomButton"
+                android:text="@string/titancam_zoom_two" />
+            <SeekBar
+                android:id="@+id/titancam_zoom_slider"
+                android:layout_width="@dimen/titancam_zoom_slider_width"
+                android:layout_height="48dp"
+                android:contentDescription="@string/titancam_zoom_drag"
+                android:layoutDirection="ltr"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:progressBackgroundTint="@color/titancam_rule"
+                android:progressTint="@color/titancam_accent"
+                android:thumbTint="@color/titancam_accent" />
+            <Button
+                android:id="@+id/titancam_zoom_ten"
+                style="@style/TitanCamZoomButton"
+                android:text="@string/titancam_zoom_ten" />
+        </LinearLayout>
+    </LinearLayout>
+
     <FrameLayout
         android:id="@+id/locker"
         android:layout_width="match_parent"
@@ -631,6 +684,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:fadeScrollbars="false"
+        android:background="@drawable/titancam_popup"
+        android:padding="8dp"
         android:scrollbarThumbVertical="@color/scrollview"
         />
     

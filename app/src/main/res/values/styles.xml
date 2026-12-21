@@ -21,6 +21,10 @@
         <item name="android:windowActionBar">false</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowContentOverlay">@null</item>
+        <item name="colorAccent">@color/titancam_accent</item>
+        <item name="android:colorAccent">@color/titancam_accent</item>
+        <item name="android:colorBackground">@color/titancam_surface</item>
+        <item name="android:windowBackground">@android:color/black</item>
     </style>
 
     <style name="DialogAnimation">
@@ -30,5 +34,17 @@
 
     <style name="image_button" parent="@android:style/Widget.Material.ImageButton">
         <item name="android:backgroundTint">#d05a595b</item> <!-- standard material design backgroundTint is #ff5a595b, but we want transparent image buttons -->
+    </style>
+    <style name="TitanCamZoomButton" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:background">@drawable/titancam_zoom_button</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/titancam_zoom_text</item>
+        <item name="android:textSize">14sp</item>
     </style>
 </resources>

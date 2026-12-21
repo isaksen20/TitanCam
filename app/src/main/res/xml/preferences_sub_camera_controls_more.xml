@@ -2,6 +2,13 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     android:key="preferences_root">
 
+    <SwitchPreference
+        android:key="preference_titancam_space_shutter"
+        android:title="@string/titancam_space_shutter"
+        android:summary="@string/titancam_space_shutter_summary"
+        android:defaultValue="false"
+        />
+
     <ListPreference
         android:key="preference_touch_capture"
         android:title="@string/preference_touch_capture"
@@ -96,7 +103,7 @@
         android:dialogTitle="@string/preference_save_location"
         android:dialogMessage="@string/preference_save_location_summary"
         android:inputType="text"
-        android:defaultValue="OpenCamera"
+        android:defaultValue="TitanCam"
         />
 
     <!--  if we move this to another PreferenceGroup, we should update code to remove this Preference -->
